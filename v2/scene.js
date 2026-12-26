@@ -797,23 +797,27 @@ function stationCamera(){
 
 const built = new Set();
 let hallRequested = false;
-function draw(){
- if (!built.has(page)) {
-  if (page === 0 && !pictures.platform) return false;
-  if (page === 2 && !pictures.hall) {
-   if (!hallRequested) {
-    hallRequested = true;
-    loadPicture('hall.jpg').then(image => {
-     if (image) pictures.hall = image;
-    });
-   }
-   return false;
-  }
-  [platformBuild, rideBuild, hallBuild][page]();
-  if(page>0) portal(page);
-  built.add(page);
-  resize();
+function warm(index){
+ if(index==='car'){
+  if(!trainScene)stationBuild();
+  return true
  }
+ if(built.has(index))return true;
+ if(index===0&&!pictures.platform)return false;
+ if(index===2&&!pictures.hall){
+  if(!hallRequested){
+   hallRequested=true;
+   loadPicture('hall.jpg').then(image=>{if(image)pictures.hall=image;else setTimeout(()=>hallRequested=false,12000)})
+  }
+  return false
+ }
+ [platformBuild,rideBuild,hallBuild][index]();
+ if(index>0)portal(index);
+ built.add(index);
+ resize();return true
+}
+function draw(){
+ if(!warm(page))return false;
  let z=low?0:Math.pow(Math.max(0,1-(clock-start)/2.8),3)
  position(camera,mx*.145,my*.095,8+z*1.03)
  camera.lookAt(0,0,0)
@@ -870,5 +874,5 @@ renderer.domElement.addEventListener('webglcontextlost', () => {
  useLite();
  toast('已切换到流畅模式');
 }, {once: true});
-return {resize, draw};
+return {resize, draw, warm};
 };

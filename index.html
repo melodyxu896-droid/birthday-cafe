@@ -1,6 +1,82 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#031019"><link rel="icon" href="data:,"><title>霍格沃茨特快 · 哈利波特生日咖啡馆</title>
+<script>
+const railDepot=(()=>{
+ const size={"boarding.mp3": 47756, "car.jpg": 200555, "d1.jpg": 96351, "d2.jpg": 134115, "d3.jpg": 125851, "dturn1.jpg": 125370, "dturn2.jpg": 125152, "dturn3.jpg": 125354, "dturn4.jpg": 125593, "dturn5.jpg": 125172, "dturn6.jpg": 125063, "dturn7.jpg": 125425, "feast.mp3": 363404, "friends.jpg": 217709, "friendsM.jpg": 114927, "hall.jpg": 92858, "m1.jpg": 55216, "m2.jpg": 73940, "m3.jpg": 69377, "magic.mp3": 80732, "mturn1.jpg": 69015, "mturn2.jpg": 68937, "mturn3.jpg": 68970, "mturn4.jpg": 69212, "mturn5.jpg": 69048, "mturn6.jpg": 68844, "mturn7.jpg": 69154, "ovation.mp3": 119996, "platform.jpg": 185294, "pyro.mp3": 47084, "scene.js": 42220, "score.mp3": 420884, "station.mp3": 343052, "three.js": 669884, "title.woff2": 40636, "train.mp3": 266540, "whistle.mp3": 62540, "wish0.mp3": 42044, "wish1.mp3": 41564, "wish2.mp3": 41564},tag='birthday-cafe-5974';
+ const url=n=>'v2/'+n+(n==='scene.js'?'?v=5974':'');
+ const online=/^https?:$/.test(location.protocol)&&!document.documentElement.hasAttribute('data-contained');
+ const loaded=new Map(),pending=new Map(),completed=new Map(),faults=new Set();
+ const boot=['three.js','scene.js','platform.jpg'];
+ let storage=null,embedded={};
+ if(online)try{
+  storage=window.caches?.open(tag).catch(()=>null)
+ }catch{}
+ const locally=async n=>{
+  if(!storage)return null;
+  try{
+   return await Promise.race([storage.then(async c=>{
+    const response=await c?.match(url(n));
+    if(response){const item=await response.blob();if(item.size===size[n])return item}
+    return null
+   }),new Promise(r=>setTimeout(r,85,null))])
+  }catch{return null}
+ };
+ function remember(n,item){
+  if(!storage||item.size!==size[n])return;
+  storage.then(c=>c?.put(url(n),new Response(item))).catch(()=>{})
+ }
+ async function fetchData(n,timeout,priority){
+  if(embedded[n])return (await fetch(embedded[n])).blob();
+  const cached=await locally(n);
+  if(cached)return cached;
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),timeout);
+  try{
+   const response=await fetch(url(n),{signal:controller.signal,priority});
+   if(!response.ok)throw Error(n);
+   let blob;
+   if(response.body?.getReader && size[n]){
+    const chunks=[],reader=response.body.getReader();
+    let bytes=0;
+    while(true){
+     const part=await reader.read();
+     if(part.done)break;
+     chunks.push(part.value);bytes+=part.value.byteLength;
+     loaded.set(n,Math.min(bytes,size[n]-1))
+    }
+    blob=new Blob(chunks,{type:response.headers.get('content-type')||''})
+   }else blob=await response.blob();
+   if(!blob.size||response.headers.get('content-type')?.includes('text/html'))throw Error(n);
+   remember(n,blob);
+   return blob
+  }finally{clearTimeout(timer)}
+ }
+ function get(n,timeout=16000,priority='auto'){
+  if(completed.has(n))return Promise.resolve(completed.get(n));
+  if(pending.has(n))return pending.get(n);
+  loaded.set(n,0);faults.delete(n);
+  const task=fetchData(n,timeout,priority).then(blob=>{
+   loaded.set(n,size[n]||blob.size);completed.set(n,blob);return blob
+  },error=>{faults.add(n);throw error}).finally(()=>pending.delete(n));
+  pending.set(n,task);
+  return task
+ }
+ function progress(files){
+  let read=0,all=0,fail=0;
+  for(const file of files){
+   all+=size[file];read+=loaded.get(file)||0;if(faults.has(file))fail++
+  }
+  return {percent:Math.floor(100*read/all),fail}
+ }
+ if(online){
+  const first=matchMedia('(prefers-reduced-motion: reduce)').matches?['platform.jpg']:boot;
+  for(const n of first)get(n,16000,'high').catch(()=>{})
+ }
+ return {get,progress,boot,url,online,completed,bind(assets){embedded=assets}}
+})();
+
+</script>
 <style>
 @font-face{font-family:Song;src:url(v2/title.woff2);font-display:swap}
 :root{--pale:#fff0cc;--gold:#e8c07a;--line:#bf9458;--song:Song,"Songti SC",STSong,SimSun,serif;--edge:clamp(24px,4.2vw,90px)}
@@ -263,6 +339,48 @@ body.sky #birthday{font-size:clamp(19px,5vw,32px)!important}
 @media(max-height:560px) and (max-width:750px){body.sky:not(.collected) #dinner .sceneName{top:19%}}
 @media(prefers-reduced-motion:reduce){body.sky:not(.collected) #dinner .sceneName{opacity:1}}
 
+#tripProgress{
+ position:fixed;top:calc(max(4.4vh,env(safe-area-inset-top)) + 47px);left:50%;transform:translateX(-50%);
+ width:min(244px,65vw);pointer-events:none;z-index:4;padding:6px 17px 9px;box-sizing:border-box;
+ color:#ffebbc;background:linear-gradient(90deg,transparent,#06121ee0 12%,#05111cee 50%,#06121ee0 88%,transparent);
+ text-shadow:0 1px 3px #020813;font-family:Song,serif;font-size:12px;line-height:1.2;letter-spacing:.07em
+}
+#tripProgress .caption{display:flex;justify-content:space-between;align-items:center;margin:0 3px 6px}
+#tripPercent{font:13px/1 Georgia,serif;font-variant-numeric:tabular-nums;letter-spacing:1px}
+#tripBar{height:2px;position:relative;background:#bfa6705e}
+#tripBar i{display:block;position:relative;width:var(--fill,0%);height:100%;background:linear-gradient(90deg,#ab6d2f,#ffeabc);box-shadow:0 0 7px #ffab4e}
+#tripBar i:after{content:"✦";color:#fff5c5;position:absolute;right:0;top:50%;transform:translate(50%,-50%);font:13px Georgia;text-shadow:0 0 8px #ffbd59}
+#tripProgress.thinking #tripBar i{animation:candleGlow 1.1s ease-in-out alternate infinite}
+#tripProgress.partial #tripBar{display:none}
+#tripProgress.partial .caption{justify-content:center;margin:0}
+#tripProgress.partial #tripPercent{display:none}
+@keyframes candleGlow{to{opacity:.38}}
+.sky #tripProgress,.wishing #tripProgress,.stepping #tripProgress,.walking #tripProgress{visibility:hidden}
+@media(min-width:1080px){#tripProgress{top:calc(4.4vh + 9px);width:226px}}
+@media(max-height:700px){#tripProgress{top:calc(max(4.4vh,env(safe-area-inset-top)) + 39px);font-size:11px;padding:4px 16px 7px}
+ #tripProgress .caption{margin-bottom:4px}}
+@media(max-height:720px) and (max-width:1079px){body:not([data-page="0"]) #tripProgress{visibility:hidden}}
+@media(max-height:500px) and (orientation:landscape){#tripProgress{top:auto;bottom:4%;left:70%;width:175px}body.onPlatform #tripProgress{visibility:hidden}}
+#stars{width:min(58vw,440px);left:50%;transform:translateX(-50%);top:29%;height:10%;z-index:2}
+#stars button{width:48px;height:48px;font:29px/1 Georgia,serif;justify-content:center;transition:color .3s,transform .3s}
+#stars button:not([data-lit]):after{content:"";position:absolute;inset:7px;border:1px solid #ffeeabcc;border-radius:50%;box-shadow:0 0 6px #ffd7646b;animation:tapStar 2.2s ease-out infinite}
+#stars button:nth-child(2):after{animation-delay:.45s}
+#stars button:nth-child(3):after{animation-delay:.9s}
+#stars button[data-lit]{color:#ffe478;font-size:35px;transform:scale(1.05)}
+#stars.complete:before,#stars.complete:after{display:none}
+#constellation{position:absolute;inset:0;width:100%;height:100%;stroke:#ffdd8a;stroke-width:1.45;fill:none;filter:drop-shadow(0 0 3px #ffc467);pointer-events:none}
+#constellation{opacity:0;clip-path:inset(0 100% 0 0);transition:clip-path .68s ease,opacity .3s}
+#stars.complete #constellation{opacity:1;clip-path:inset(0)}
+#stars button{z-index:1}
+#starPrompt{position:absolute;top:39.2%;left:50%;transform:translateX(-50%);width:max-content;max-width:94vw;text-align:center;
+ padding:6px 18px;letter-spacing:.07em;color:#ffedc4;font-size:clamp(14px,1.08vw,18px);text-shadow:0 1px 4px #020916;
+ background:linear-gradient(90deg,transparent,#05101db8 15%,#05101dcc 54%,#05101db8 85%,transparent)}
+#starNum{font:15px Georgia,serif;color:#ffdf92;border-left:1px solid #f2cd876e;margin-left:10px;padding-left:10px}
+@keyframes tapStar{0%{opacity:.93;transform:scale(.78)}82%,100%{opacity:0;transform:scale(1.52)}}
+@media(max-height:630px){#starPrompt{font-size:13px;top:39%;line-height:1.12}#stars{top:28%}}
+@media(max-height:500px) and (orientation:landscape){#stars{top:24.5%;height:11%}#starPrompt{top:36.5%;font-size:13px;padding:4px 14px}}
+@media(prefers-reduced-motion:reduce){#stars button:not([data-lit]):after,#tripProgress.thinking #tripBar i{animation:none}}
+
 </style></head>
 <body data-page="0">
 <svg width="0" height="0" style="position:fixed;width:0;height:0"><defs>
@@ -286,6 +404,29 @@ body.sky #birthday{font-size:clamp(19px,5vw,32px)!important}
 <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18L18 6"/></symbol>
 </defs></svg>
 <main id="app">
+<div id="tripProgress" hidden>
+ <div class="caption"><span id="tripPhase" role="status"></span><span id="tripPercent"></span></div>
+ <div id="tripBar" role="progressbar" aria-label="加载资源" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+</div>
+<script>
+let transferTimer;
+if(railDepot.online&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+ const widget=document.getElementById('tripProgress');
+ const bar=document.getElementById('tripBar');
+ const title=document.getElementById('tripPhase');
+ const amount=document.getElementById('tripPercent');
+ const refresh=()=>{
+  const {percent}=railDepot.progress(railDepot.boot);
+  const text=percent===100?'正在初始化 3D':'加载 3D 站台';
+  if(title.textContent!==text)title.textContent=text;
+  if(percent===100)bar.removeAttribute('aria-valuenow');
+  else bar.setAttribute('aria-valuenow',percent);
+  amount.textContent=percent===100?'✦':percent+'%';
+  widget.style.setProperty('--fill',percent+'%');widget.hidden=false
+ };
+ refresh();transferTimer=setInterval(refresh,65)
+}else document.getElementById('tripProgress').hidden=true;
+</script>
 <div id="stage"><img id="previewScene" alt="" src="data:image/jpeg;base64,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"><canvas id="lite" hidden></canvas></div><div id="entryDoors" aria-hidden="true"><div></div><div></div></div><div id="shade"></div><canvas id="dust"></canvas>
 <header><button class="brand" id="home" aria-label="返回站台"><svg><use href="#crest"/></svg><div><b>魔法生日咖啡馆</b><small>HARRY POTTER · BIRTHDAY CAFÉ</small></div></button>
 <div class="controls"><button id="renderMode" aria-pressed="false">开启 3D</button><button id="edit" class="tool" title="定制祝福" aria-label="定制祝福"><svg><use href="#quill"/></svg><span>定制祝福</span></button>
@@ -302,7 +443,11 @@ body.sky #birthday{font-size:clamp(19px,5vw,32px)!important}
  <div class="act"><p>滑动环顾四周，轻点亮灯的车门</p><button id="embark" class="cta"><svg><use href="#ticket"/></svg>登上特快</button></div>
 </div></section>
 <section class="view" id="ride" hidden><div class="sceneName"><div class="en">The Owl Post</div><h2 class="gold" style="font-size:inherit">猫头鹰来信</h2></div>
-<div id="stars"><button aria-label="点亮第一颗星">✦</button><button aria-label="点亮第二颗星">✦</button><button aria-label="点亮第三颗星">✦</button></div><button id="letterTouch" aria-label="打开悬浮的信封"></button><div class="act"><p id="dear"></p><small>滑动看窗外 · 轻点三颗星</small><button id="open" class="cta"><svg><use href="#mail"/></svg>拆开来信</button></div></section>
+<div id="stars" role="group" aria-label="点亮三颗星" aria-describedby="starPrompt"><button aria-label="点亮第一颗星">✦</button><button aria-label="点亮第二颗星">✦</button><button aria-label="点亮第三颗星">✦</button>
+<svg id="constellation" aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M9 41 L48 3 L90 60" vector-effect="non-scaling-stroke"/></svg>
+</div>
+<div id="starPrompt" role="status"><span id="starInstruction">轻点三颗星，点亮夜空</span><span id="starNum">0 / 3</span></div>
+<button id="letterTouch" aria-label="打开悬浮的信封"></button><div class="act"><p id="dear"></p><small>左右滑动，看看窗外</small><button id="open" class="cta"><svg><use href="#mail"/></svg>拆开来信</button></div></section>
 <section class="view" id="dinner" hidden><div class="sceneName"><div id="banquetEN" class="en">The Great Hall</div><h2 class="gold" id="birthday" style="font-size:inherit">生日晚宴</h2></div>
 <button id="cakeTouch" aria-label="拖动旋转蛋糕，轻点许愿"></button><div id="guide"></div>
 <button id="readAny"><svg><use href="#mail"/></svg>生日信</button>
@@ -342,7 +487,7 @@ const phone = matchMedia('(pointer: coarse)').matches;
 const stage = $('#stage'), dust = $('#dust'), ctx = dust.getContext('2d');
 const preview = $('#previewScene'), pictures = {};
 const bundledAssets = JSON.parse($('#bundledAssets').textContent);
-const assetUrl = name => bundledAssets[name] || 'v2/' + name + (name==='scene.js'?'?v=5973':'');
+railDepot.bind(bundledAssets);
 let W, H, D, page = 0, t = 0, clock = 0, px = 0, py = 0, mx = 0, my = 0;
 let start = 0, blown = false, spin = 0, rot = 0, burstAt = -50;
 let renderer = null, world3d = null, loading3d = false, seed = 3567;
@@ -356,18 +501,16 @@ function rng() {
  return seed / 2147483647;
 }
 
-function loadPicture(name) {
- if (images.has(name)) return images.get(name);
- const promise = new Promise(resolve => {
-  const image = new Image();
-  image.onload = () => resolve(image);
-  image.onerror = () => { images.delete(name); resolve(null); };
-  image.src = assetUrl(name);
- });
- images.set(name, promise);
- return promise;
+function loadPicture(name){
+ if(images.has(name))return images.get(name);
+ const request=railDepot.get(name).then(blob=>new Promise((resolve,reject)=>{
+  const source=URL.createObjectURL(blob),im=new Image();
+  im.onload=()=>{URL.revokeObjectURL(source);resolve(im)};
+  im.onerror=()=>{URL.revokeObjectURL(source);reject(Error(name))};
+  im.src=source
+ })).catch(()=>{images.delete(name);return null});
+ images.set(name,request);return request
 }
-
 function updatePreview() {
  if (liteReady && liteMovement()) return;
  const portrait = W / H <= 1.1;
@@ -392,7 +535,7 @@ function updatePreview() {
 function fit() {
  W = stage.clientWidth;
  H = stage.clientHeight;
- D = Math.min(devicePixelRatio || 1, phone ? 1.35 : 1.7, 2200 / W);
+ D = Math.min(devicePixelRatio || 1, phone ? (slimMode?1:1.35) : 1.7, 2200 / W);
  dust.width = W * D;
  dust.height = H * D;
  ctx.setTransform(D, 0, 0, D, 0, 0);
@@ -429,6 +572,7 @@ function drawLite() {
 }
 
 function useLite() {
+ isReady3d=false;
  if (renderer) {
   renderer.domElement.hidden = true;
   renderer.dispose();
@@ -460,40 +604,146 @@ function drawWorld() {
  return canvas;
 }
 
-function loadScript(name) {
- return new Promise((resolve, reject) => {
-  const script = document.createElement('script');
-  const timeout = setTimeout(() => { script.remove(); reject(new Error(name)); }, 38000);
-  script.onload = () => { clearTimeout(timeout); resolve(); };
-  script.onerror = () => { clearTimeout(timeout); script.remove(); reject(new Error(name)); };
-  script.src = assetUrl(name);
-  document.head.append(script);
- });
+clearInterval(transferTimer);
+const insideGift=!!bundledAssets['three.js'];
+const meter=$('#tripProgress'), percentText=$('#tripPercent'), meterBar=$('#tripBar'), meterLabel=$('#tripPhase');
+const smallDevice=phone && (navigator.deviceMemory<=4||navigator.hardwareConcurrency<=4);
+let slimMode=smallDevice,workSamples=0,slowSamples=0;
+let lastStatus='',monitor=0,tripToken=0,resourcesOpen=false,backgroundStarted=false;
+let isReady3d=false;
+function showProgress(label,percent){
+ const state=label+percent;
+ if(state===lastStatus)return;
+ lastStatus=state;
+ meter.hidden=false;if(meterLabel.textContent!==label)meterLabel.textContent=label;
+ meter.classList.toggle('thinking',percent===null);
+ percentText.textContent=percent===null?'✦':percent+'%';
+ if(percent===null)meterBar.removeAttribute('aria-valuenow');
+ else meterBar.setAttribute('aria-valuenow',percent);
+ meterBar.setAttribute('aria-label',label);
+ meter.style.setProperty('--fill',(percent===null?100:percent)+'%')
 }
-
-async function enable3d(announce) {
- if (loading3d || world3d) return;
- loading3d = true;
- const button = $('#renderMode');
- button.textContent = '加载 3D…';
- button.disabled = true;
- try {
-  if (!window.THREE) await loadScript('three.js');
-  if (!window.buildWorld3d) await loadScript('scene.js');
-  world3d = window.buildWorld3d();
-  world3d.resize();
-  drawWorld();
-  if (world3d) {
-   button.textContent = '流畅模式';
-   button.setAttribute('aria-pressed', 'true');
+function endProgress(text,problem=false){
+ const id=++tripToken;
+ clearInterval(monitor);
+ showProgress(text,problem?null:100);
+ meter.classList.remove('thinking');
+ meter.classList.toggle('partial',problem);
+ setTimeout(()=>{if(id===tripToken){meter.hidden=true;lastStatus=''}},problem?2700:1100)
+}
+function observeFiles(label,files,next){
+ clearInterval(monitor);++tripToken;
+ meter.classList.remove('partial');
+ const poll=()=>{
+  const status=railDepot.progress(files);
+  if(status.percent===100&&next)showProgress(next,null);
+  else showProgress(label,status.percent)
+ };
+ poll();monitor=setInterval(poll,65)
+}
+function openSoundQueue(){
+ if(resourcesOpen)return;
+ resourcesOpen=true;
+ if(ac){mix();loadSet(['whistle','magic','boarding'])}
+}
+function idleWork(fn,timeout=1000){
+ const handle=()=>{if(!document.hidden)try{fn()}catch(err){console.warn('延后准备场景',err)}};
+ if(window.requestIdleCallback)requestIdleCallback(handle,{timeout});
+ else setTimeout(handle,130)
+}
+function prepareView(id){
+ if(!world3d||!isReady3d)return;
+ const currentWorld=world3d;
+ idleWork(()=>{if(world3d===currentWorld)currentWorld.warm(id)})
+}
+function preloadJourney(){
+ if(backgroundStarted)return;
+ backgroundStarted=true;
+ openSoundQueue();
+ const variant=W/H<=1.1?'m':'d';
+ const tail=['boarding.mp3','magic.mp3','score.mp3','station.mp3','whistle.mp3',
+  'car.jpg','train.mp3',variant+'1.jpg','hall.jpg','feast.mp3',variant+'3.jpg',
+  'ovation.mp3','pyro.mp3','wish0.mp3','wish1.mp3','wish2.mp3',W/H<.94?'friendsM.jpg':'friends.jpg'];
+ const tasks=tail.slice(5);
+ if(!insideGift)observeFiles('预载旅程资源',tail,'整理旅程资源');
+ const id=tripToken;
+ let index=0;
+ async function worker(){
+  while(index<tasks.length){
+   const next=tasks[index++];
+   try{
+    await railDepot.get(next,20000,'low');
+    if(next==='hall.jpg')loadPicture(next).then(image=>{
+     if(image){pictures.hall=image;if(page===1)prepareView(2)}
+    })
+   }catch{}
   }
- } catch {
-  useLite();
-  if (announce) toast('3D 暂时无法加载，可以继续体验');
- } finally {
-  loading3d = false;
-  button.disabled = false;
-  syncCake();
+ }
+ Promise.all([worker(),worker(),...tail.slice(0,5).map(n=>railDepot.get(n,20000).catch(()=>null))]).then(()=>{
+  if(id!==tripToken||insideGift)return;
+  const {fail}=railDepot.progress(tail);
+  if(fail)endProgress('部分资源未载入，可继续体验',true);
+  else endProgress('旅程资源已就绪')
+ })
+}
+function firstReady(ok){
+ if(!ok){
+  openSoundQueue();
+  endProgress('已启用流畅模式，可继续体验',true)
+ }else{
+  isReady3d=true;
+  endProgress('3D 场景已就绪');
+  if(page===0)prepareView(atTrain?1:'car');
+  if(page===1&&pictures.hall)prepareView(2);
+  openSoundQueue()
+ }
+ if(!backgroundStarted)setTimeout(preloadJourney,ok?840:2550)
+}
+const loadedScripts=new Map();
+function loadScript(name){
+ if(loadedScripts.has(name))return loadedScripts.get(name);
+ const task=railDepot.get(name,16000,'high').then(file=>new Promise((resolve,reject)=>{
+  const el=document.createElement('script');
+  const src=URL.createObjectURL(new Blob([file],{type:'text/javascript'}));
+  const remove=()=>{clearTimeout(timer);el.remove();URL.revokeObjectURL(src)};
+  const timer=setTimeout(()=>{remove();reject(Error(name))},12000);
+  el.onload=()=>{remove();resolve()};
+  el.onerror=()=>{remove();reject(Error(name))};
+  el.src=src;document.head.append(el)
+ })).catch(e=>{loadedScripts.delete(name);throw e});
+ loadedScripts.set(name,task);return task
+}
+async function enable3d(announce){
+ if(loading3d||world3d)return;
+ loading3d=true;
+ const button=$('#renderMode');
+ button.disabled=true;button.textContent='加载 3D…';
+ observeFiles(insideGift?'读取本地场景':'加载 3D 站台',railDepot.boot,'正在初始化 3D');
+ try{
+  const [image]=await Promise.all([loadPicture('platform.jpg'),
+   window.THREE||loadScript('three.js'),window.buildWorld3d||loadScript('scene.js')]);
+  if(!image||!window.THREE||!window.buildWorld3d)throw Error('incomplete');
+  pictures.platform=image;
+  showProgress('正在初始化 3D',null);
+  await new Promise(resolve=>requestAnimationFrame(resolve));
+  world3d=window.buildWorld3d();
+  world3d.resize();drawWorld();
+  if(!world3d)throw Error('WebGL unavailable');
+  button.textContent='流畅模式';button.setAttribute('aria-pressed','true');
+  firstReady(true);
+ }catch(error){
+  useLite();firstReady(false);
+  if(announce)toast('3D 暂时无法加载，可以继续体验')
+ }finally{
+  loading3d=false;button.disabled=false;syncCake()
+ }
+}
+function adjustQuality(dt){
+ if(slimMode||!phone||!isReady3d||walkDuration||busy||pop.open||document.hidden||clock<3)return;
+ if(dt>.052)slowSamples++;
+ if(++workSamples>=75){
+  if(slowSamples>=38){slimMode=true;fit()}
+  slowSamples=workSamples=0
  }
 }
 
@@ -502,15 +752,7 @@ addEventListener('resize', fit);
 if (window.visualViewport) window.visualViewport.addEventListener('resize', fit);
 fit();
 
-function assetRequest(name, timeout) {
- const controller = new AbortController();
- const timer = setTimeout(() => controller.abort(), timeout);
- return fetch(assetUrl(name), {signal: controller.signal}).then(async response => {
-  if (!response.ok) throw new Error(name);
-  return await response.blob();
- }).finally(() => clearTimeout(timer));
-}
-
+function assetRequest(name,timeout){return railDepot.get(name,timeout)}
 function loadSound(id) {
  return assetRequest(id + '.mp3', 40000)
   .then(response => {
@@ -533,7 +775,7 @@ async function buildGift(name, note) {
  }));
  const assets = Object.fromEntries(files.filter(file => file.status === 'fulfilled').map(file => file.value));
  const escapedJson = value => JSON.stringify(value).replace(/</g, '\\u003c');
- let html = pristine
+ let html = pristine.replace('<html lang="zh-CN">','<html lang="zh-CN" data-contained>')
   .replace(/(<script id="gift" type="application\/json">)[\s\S]*?(<\/script>)/, (_, a, b) => a + escapedJson({name, note}) + b)
   .replace(/(<script id="bundledAssets" type="application\/json">)[\s\S]*?(<\/script>)/, (_, a, b) => a + escapedJson(assets) + b);
  if (assets['title.woff2']) html = html.replace('url(v2/title.woff2)', 'url(' + assets['title.woff2'] + ')');
@@ -580,6 +822,7 @@ function play(id,vol,loop=false,rate=1,delay=0){
 }
 const pendingSound = new Set();
 function ensureSound(id) {
+ if(!resourcesOpen && id!=='whistle')return;
  if (tracks[id] || pendingSound.has(id)) return;
  pendingSound.add(id);
  loadSound(id).then(buffer => {
@@ -607,6 +850,7 @@ function wind(sec,level,hz){
 }
 function resumeSound(event) {
  if (muted || event.target.closest?.('#sound')) return;
+ openSoundQueue();
  if (!soundStarted) unlock();
  else if (ac.state !== 'running') ac.resume().catch(()=>{});
  if (ac && (!music || !active)) mix();
@@ -616,7 +860,7 @@ for (const event of ['pointerdown','touchend','click','keydown']) {
 }
 $('#sound').onclick = () => {
  muted=!muted;
- if(!muted) unlock();
+ if(!muted){openSoundQueue();unlock()}
  if(master){
   const now=ac.currentTime;
   master.gain.cancelScheduledValues(now);
@@ -637,7 +881,7 @@ pop.addEventListener('click',e=>{if(e.target===pop)pop.close()})
 function heading(en,cn){return '<div class="en">'+en+'</div><h2>'+cn+'</h2>'}
 function button(id,txt){return '<button class="cta" id="'+id+'">'+txt+'</button>'}
 function ticket(dest){
- target=dest;spell(1.24)
+ target=dest;spell(1.24);loadArt('car');prepareView('car')
  modal(heading('Hogwarts Express · No. 5972','生日特快车票')+'<div class="journey"><div>国王十字车站<small>KING’S CROSS</small></div><b>9¾</b><div>霍格沃茨<small>HOGWARTS</small></div></div><form id="pass"><label>乘客姓名<input id="name" placeholder="写下你的名字或昵称" maxlength="12" autocomplete="off"></label>'+button('board',dest===1?'走进站台':'前往晚宴')+'<small class="note">生日专列 · 一人一票 · 可随时返回站台</small></form>')
  $('#name').value=who
  $('#pass').onsubmit=e=>{e.preventDefault();who=$('#name').value.trim()||'小巫师';pop.close();if(target===1 && !page)toTrain();else go(target)}
@@ -654,7 +898,7 @@ function go(i){
  setTimeout(()=>{
   page=i;backToEngine();start=clock;depart(i);mx=my=px=py=0;document.body.dataset.page=i;mix();
   views.forEach((v,j)=>{v.hidden=j!==i;navs[j].classList.toggle('active',i===j);navs[j].setAttribute('aria-current',i===j?'step':'false')})
-  $('#dear').textContent=who+'，这封信是给你的。';syncCake()
+  $('#dear').textContent=starCount===3?'三颗星都亮了，今晚的路有我陪你。':who+'，这封信是给你的。';syncCake()
   drawWorld();$('#veil').classList.remove('on');busy=false
  },low?30:520)
 }
@@ -671,7 +915,7 @@ function save(url,name){let a=document.createElement('a');a.href=url;a.download=
 $('#edit').onclick=()=>{
  modal(heading('A Birthday Spell','定制生日祝福')+'<label>寿星昵称<input id="to" maxlength="12" placeholder="留空由乘客领票时填写"></label><label>礼堂里的生日信<textarea rows="5" maxlength="10000" id="copy"></textarea></label><small class="note">保存礼物后，把下载的网页发给寿星即可离线打开。</small>'+button('send','保存礼物网页')+'<button class="sub" id="preview">仅在本页应用</button>')
  $('#to').value=who;$('#copy').value=note||letterDefault
- function apply(){who=$('#to').value.trim()||(page?'小巫师':'');note=$('#copy').value.trim()||letterDefault;$('#dear').textContent=who+'，这封信是给你的。';syncCake();pop.close();spell(1.25)}
+ function apply(){who=$('#to').value.trim()||(page?'小巫师':'');note=$('#copy').value.trim()||letterDefault;$('#dear').textContent=starCount===3?'三颗星都亮了，今晚的路有我陪你。':who+'，这封信是给你的。';syncCake();pop.close();spell(1.25)}
  $('#preview').onclick=()=>{apply();toast('祝福已写进车厢里的信封')}
  $('#send').onclick=async()=>{
   apply();
@@ -716,8 +960,8 @@ function depart(i) {
   $('#skip').hidden = false;
  }
  if (i === 1) {
-  prepareParty();
-  loadPicture('hall.jpg').then(image => { if (image) pictures.hall = image; });
+  prepareParty();loadSet(['feast']);prepareView(2);
+  loadPicture('hall.jpg').then(image => { if(image){pictures.hall=image;prepareView(2)} });
  }
  if (i === 2) {
   prepareParty();
@@ -998,13 +1242,15 @@ function lightStar(event){
  const rect=star.getBoundingClientRect();
  burst((rect.x+rect.width/2)/W,(rect.y+rect.height/2)/H,28);
  starCount++;
+ $('#starNum').textContent=starCount+' / 3';
+ $('#starInstruction').textContent=['','再点亮两颗星','还差最后一颗星','星光已连成一线，拆信吧'][starCount];
  spell(.79+starCount*.14);
  if(starCount===3){
   $('#dear').textContent='三颗星都亮了，今晚的路有我陪你。';
   $('#stars').classList.add('complete');
  }
 }
-document.querySelectorAll('#stars button').forEach(b=>b.onclick=lightStar);
+document.querySelectorAll('#stars button').forEach(b=>{b.onclick=lightStar;b.setAttribute('aria-pressed','false')});
 
 function photo(){
  if(busy)return
@@ -1040,7 +1286,7 @@ function glitter(x,y,r,star,col,alpha){
 }
 function particles(dt){
  ctx.clearRect(0,0,W,H);ctx.globalCompositeOperation='lighter';
- for(let i=0;i<Math.min(fireflies.length,W*H/6200+26);i++){
+ for(let i=0;i<Math.min(fireflies.length,(W*H/6200+26)*(slimMode?.66:1));i++){
   const [x,y,z,k]=fireflies[i],r=.35+z*z*1.64,xx=((x*W+19*sin(t*.32+k)-mx*z*34+W)%W),yy=((y*H-t*(4+z*9)+my*z*20)%(H+30)+(H+30))%(H+30)-10;
   glitter(xx,yy,r,i%13===0,page===1?'#fff1c7':'#ffbc55',(.47+.36*sin(k+t*(1+z)))*(.41+z*.56))
  }
@@ -1095,8 +1341,8 @@ function prepareParty(){
 }
 function loadArt(id){
  if(tourArt[id])return;
- const thumbnail=tourArt[id]=new Image(),hi=new Image();
- thumbnail.src=travelPreviews[id];hi.onload=()=>tourArt[id]=hi;hi.src=assetUrl(id+'.jpg')
+ const thumbnail=tourArt[id]=new Image();
+ thumbnail.src=travelPreviews[id];loadPicture(id+'.jpg').then(im=>{if(im)tourArt[id]=im})
 }
 function whistle(force=false){
  if(!ac || muted || ac.state!=='running'||!tracks.whistle || clock-whistled<(force?4.5:23))return;
@@ -1109,7 +1355,7 @@ function clearEyes(){
 }
 function toTrain(){
  if(busy||page||atTrain)return;
- loadArt('car');prepareTrain();loadSet(['train']);
+ loadArt('car');prepareTrain();loadSet(['train']);prepareView(1);
  busy=true;$('#veil').classList.add('on');
  wind(1.65,.093,3200);
  setTimeout(()=>{
@@ -1326,7 +1572,7 @@ function shellBlast(q,age,sw,sy){
  const a0=Math.max(0,age-.24),prev=1-Math.exp(-a0*2.48);
  for(let i=0;i<q.rays.length;i++){
   const [vx,vy,k,f,life]=q.rays[i];
-  if(age>life||low&&i%3)continue;
+  if(age>life||low&&i%3||slimMode&&i%4===1)continue;
   const x=cx+R*s*vx,y=cy+R*s*vy+gravity*age*age;
   const c=colors[f],alpha=confine((life-age)*.93)*(.72+.28*sin(age*27+i*54));
   ctx.globalAlpha=alpha;ctx.strokeStyle=c;ctx.lineWidth=.65+k*1.02;
@@ -1389,7 +1635,7 @@ function overlayTour(){
 let prev=performance.now()
 function frame(now){
  requestAnimationFrame(frame);let dt=Math.min(.075,(now-prev)*.001);if(dt<(phone?.029:.014))return;
- prev=now;clock+=dt;if(!low){t+=dt;mx+=(px-mx)*.05;my+=(py-my)*.05}
+ prev=now;clock+=dt;adjustQuality(dt);if(!low){t+=dt;mx+=(px-mx)*.05;my+=(py-my)*.05}
  tickJourney(dt);
  drawWorld();
  particles(dt);
@@ -1402,8 +1648,8 @@ requestAnimationFrame(frame)
 liteReady=true;
 unlock();
 receiveLetter();
-if (!low) {
- setTimeout(() => { if(!turnedOff)enable3d(false) }, 450);
-}
+if(!low)enable3d(false);
+else preloadJourney();
+setTimeout(openSoundQueue,3500);
 </script>
 </body></html>
